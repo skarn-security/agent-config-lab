@@ -67,11 +67,18 @@ settle() {
   local attempt
   for ((attempt = 0; attempt < 10; attempt++)); do
     find_survivors
-    [ "${#survivors[@]}" != 0 ] || return 0
+    [ "${#survivors[@]}" != 0 ] || break
     sleep 0.5
   done
-  kill -KILL "${survivors[@]}" 2>/dev/null || true
-  left_running=yes
+  [ "${#survivors[@]}" = 0 ] || left_running=yes
+  for ((attempt = 0; attempt < 50; attempt++)); do
+    kill -KILL -- -1 2>/dev/null || true
+    find_survivors
+    [ "${#survivors[@]}" != 0 ] || return 0
+    sleep 0.1
+  done
+  echo "FAIL container: a process survived the kill signal: ${survivors[*]}"
+  exit 1
 }
 
 run_entry() {
