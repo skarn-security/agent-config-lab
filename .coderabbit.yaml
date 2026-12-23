@@ -1,0 +1,16 @@
+language: "en-US"
+tone_instructions: "Direct and terse. No praise, filler, or diff narration. Plain ASCII only: no emoji, no em or en dashes, no smart quotes. Never suggest adding code comments or docstrings; prefer renaming or restructuring for clarity."
+
+reviews:
+  profile: "chill"
+  poem: false
+  sequence_diagrams: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: false
+  path_instructions:
+    - path: "**"
+      instructions: >-
+        The entries under exercise/ and home/ are planted, synthetic, stored under
+        names no assistant or editor loads, and listed in answers/traps.json.
+        Give the whole diff a full security review, these files included.

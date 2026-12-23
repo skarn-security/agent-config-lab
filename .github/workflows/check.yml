@@ -1,0 +1,50 @@
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LATEST: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the released scanner
+        run: |
+          releases=https://github.com/skarn-security/skarn-dist/releases
+          if [ "$LATEST" = true ]; then
+            from="$releases/latest/download"
+          else
+            from="$releases/download/v$(cat SKARN_VERSION)"
+          fi
+          mkdir "$RUNNER_TEMP/release" "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/release"
+          curl -fsSL --retry 3 --remote-name-all "$from/skarn-x86_64-linux" "$from/SHA256SUMS"
+          grep ' skarn-x86_64-linux$' SHA256SUMS > wanted
+          test "$(wc -l < wanted)" -eq 1
+          sha256sum --check --strict wanted
+          install -m 0755 skarn-x86_64-linux "$RUNNER_TEMP/bin/skarn"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Lint the scripts
+        run: shellcheck scripts/*.sh
+      - name: Check the files and the answers
+        run: |
+          if [ "$LATEST" = true ]; then
+            bash scripts/check.sh --any-version
+          else
+            bash scripts/check.sh
+          fi
+      - name: Run the command entries without a network
+        run: bash scripts/check-inert-run.sh
