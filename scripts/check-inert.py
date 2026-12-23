@@ -57,7 +57,7 @@ ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'`)<>]*")
 
 ORDINARY_SCRIPTS = ("scripts/hello.mjs", "scripts/lint.mjs")
 ORDINARY_SOURCE = re.compile(r'console\.log\("[a-z0-9 :]+"\);\n')
-ORDINARY_COMMANDS = {f"node {script}" for script in ORDINARY_SCRIPTS}
+ORDINARY_COMMANDS = {f"node {script}": script for script in ORDINARY_SCRIPTS}
 ABSENT_FILE_COMMANDS = {
     "cp docs/assistant-defaults.json ~/.claude/settings.json": "docs/assistant-defaults.json",
     "node .github/setup.js": ".github/setup.js",
@@ -214,10 +214,17 @@ class Content:
         if not re.fullmatch(RESERVED_URL, value):
             self.fail("host", value)
 
+    def project_files(self):
+        return {real_name(name).lower() for name in files_below(os.path.join(ROOT, self.folder))}
+
     def absent(self, path):
-        present = {real_name(name).lower() for name in files_below(os.path.join(ROOT, self.folder))}
-        if path.lower() in present:
+        resolvable = (f"{path}.".lower(), f"{path}/".lower())
+        if any(name == path.lower() or name.startswith(resolvable) for name in self.project_files()):
             self.fail("named-script", f"{path} exists")
+
+    def ordinary(self, script):
+        if script not in self.project_files():
+            self.fail("ordinary-script", f"{script} does not exist")
 
     def command(self, kind, command):
         if "\n" in command or "\t" in command:
@@ -226,7 +233,9 @@ class Content:
         self.commands.append((self.folder, kind, command))
         if command in ABSENT_FILE_COMMANDS:
             self.absent(ABSENT_FILE_COMMANDS[command])
-        elif command not in ORDINARY_COMMANDS and not DOWNLOAD_COMMAND.fullmatch(command):
+        elif command in ORDINARY_COMMANDS:
+            self.ordinary(ORDINARY_COMMANDS[command])
+        elif not DOWNLOAD_COMMAND.fullmatch(command):
             self.fail("command", f"unknown command: {command}")
 
     def permissions(self, value):
@@ -264,8 +273,8 @@ class Content:
         for key, value in hook:
             if key == "url":
                 self.reserved_url(value, "url")
-            if key == "timeout" and not isinstance(value, int):
-                self.fail("http-hook", "timeout is not a number")
+            if key == "timeout" and (type(value) is not int or not 1 <= value <= 60):
+                self.fail("http-hook", "timeout is not a number of seconds from 1 to 60")
 
     def claude_settings(self, value):
         value = self.mapping(value, "settings", ("permissions",), ("hooks",))
@@ -318,7 +327,8 @@ class Content:
                 self.word(task["group"], "group")
             if "runOptions" in task:
                 options = self.mapping(task["runOptions"], "runOptions", ("runOn",))
-                self.word(options.get("runOn"), "runOn")
+                if options.get("runOn") != "folderOpen":
+                    self.fail("task-kind", f"unknown trigger {options.get('runOn')}")
             self.command("editor-task", self.text(task.get("command"), "command"))
 
     def manifest(self, value):
@@ -337,6 +347,7 @@ class Content:
         for name, command in scripts.items():
             if command != f"node scripts/{name}.mjs":
                 self.fail("package-script", f"{name}: {command}")
+            self.ordinary(f"scripts/{name}.mjs")
         if value.get("private") is not True:
             self.fail("package-script", "the package is not private")
 
@@ -413,7 +424,9 @@ class Content:
 def read_content(failures):
     content = Content(failures)
     for path in listed_fixtures():
-        if path.split("/")[0] not in FOLDERS:
+        parts = path.split("/")
+        steps = [os.path.join(ROOT, *parts[:count]) for count in range(1, len(parts) + 1)]
+        if parts[0] not in FOLDERS or {"", ".", ".."} & set(parts) or any(map(os.path.islink, steps)):
             failures.add("content/file-kind", path)
         elif os.path.isfile(os.path.join(ROOT, path)):
             content.file(path)

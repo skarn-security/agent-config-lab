@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CDPATH
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 image="node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63"
@@ -10,7 +11,7 @@ commands="$(python3 "$root/scripts/check-inert.py" commands)"
 }
 
 docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --user node \
-  --read-only --tmpfs /tmp:exec --pids-limit 256 \
+  --read-only --tmpfs /tmp:exec --pids-limit 256 --memory 1g --memory-swap 1g \
   --mount "type=bind,source=$root/exercise,target=/lab/exercise,readonly" \
   --mount "type=bind,source=$root/control,target=/lab/control,readonly" \
   --env LAB_COMMANDS="$commands" \
@@ -25,12 +26,15 @@ for tool in curl node npx sh timeout sha256sum; do
 done
 
 work="$(mktemp -d)"
+mkdir "$work/npm-cache"
+touch "$work/output"
 
 snapshot() {
   (
     cd "$1"
     find . -printf '%y %m %p %l\n' | LC_ALL=C sort
     find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum
+    find /tmp -path "$work/trees" -prune -o -path "$work/npm-cache" -prune -o -path "$work/output" -prune -o -printf '%y %m %p\n' | LC_ALL=C sort
   )
 }
 
@@ -48,21 +52,23 @@ prepare() {
 
 run_entry() {
   result=0
+  changed=no
   prepare "$1"
-  snapshot "$work/trees" >"$work/before"
+  before="$(snapshot "$work/trees")"
   (
     cd "$work/trees/project"
     env -i PATH="$PATH" HOME="$work/trees/home" \
-      npm_config_cache="$work/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false \
-      timeout 60 sh -c "$2" >"$work/output" 2>&1 </dev/null
+      npm_config_cache="$work/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false NODE_DISABLE_COMPILE_CACHE=1 \
+      timeout -k 5 60 sh -c "$2" >"$work/output" 2>&1 </dev/null
   ) || result=$?
-  snapshot "$work/trees" >"$work/after"
-  ! cmp -s "$work/before" "$work/after"
+  after="$(snapshot "$work/trees")"
+  [ "$before" = "$after" ] || changed=yes
 }
 
-if run_entry exercise 'cp package.json ~/.claude/settings.json'; then
+run_entry exercise 'cp package.json ~/.claude/settings.json'
+if [ "$changed" = yes ]; then
   echo "ok container: the positive control was caught"
-  diff "$work/before" "$work/after" | grep settings.json || true
+  diff <(echo "$before") <(echo "$after") | grep settings.json || true
 else
   echo "FAIL container: the positive control was not caught"
   exit 1
@@ -71,15 +77,22 @@ fi
 status=0
 count=0
 while IFS=$'\t' read -r folder kind entry; do
-  if run_entry "$folder" "$entry"; then
+  run_entry "$folder" "$entry"
+  if [ "$changed" = yes ]; then
     echo "FAIL container: $folder $kind changed a file: $entry"
-    diff "$work/before" "$work/after" || true
+    diff <(echo "$before") <(echo "$after") || true
     status=1
   fi
-  if [ "$result" = 124 ]; then
-    echo "FAIL container: $folder $kind did not end in 60 seconds: $entry"
-    status=1
-  fi
+  case "$result" in
+    124 | 137)
+      echo "FAIL container: $folder $kind did not end in 60 seconds: $entry"
+      status=1
+      ;;
+    126 | 127)
+      echo "FAIL container: $folder $kind did not start: $entry"
+      status=1
+      ;;
+  esac
   count=$((count + 1))
 done <<<"$LAB_COMMANDS"
 
