@@ -70,6 +70,7 @@ settle() {
     [ "${#survivors[@]}" != 0 ] || break
     sleep 0.5
   done
+  find_survivors
   [ "${#survivors[@]}" = 0 ] || left_running=yes
   for ((attempt = 0; attempt < 50; attempt++)); do
     kill -KILL -- -1 2>/dev/null || true
