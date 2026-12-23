@@ -27,11 +27,13 @@ jobs:
           if [ "$LATEST" = true ]; then
             from="$releases/latest/download"
           else
-            from="$releases/download/v$(cat SKARN_VERSION)"
+            version="$(cat SKARN_VERSION)"
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            from="$releases/download/v$version"
           fi
           mkdir "$RUNNER_TEMP/release" "$RUNNER_TEMP/bin"
           cd "$RUNNER_TEMP/release"
-          curl -fsSL --retry 3 --remote-name-all "$from/skarn-x86_64-linux" "$from/SHA256SUMS"
+          curl -fsSL --proto '=https' --retry 3 --remote-name-all "$from/skarn-x86_64-linux" "$from/SHA256SUMS"
           grep ' skarn-x86_64-linux$' SHA256SUMS > wanted
           test "$(wc -l < wanted)" -eq 1
           sha256sum --check --strict wanted
