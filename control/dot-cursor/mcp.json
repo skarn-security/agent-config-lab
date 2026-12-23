@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "docs": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-docs-mcp@1.4.2"]
+    },
+    "orders-db": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-postgres-mcp@2.0.1"],
+      "env": {
+        "DATABASE_URL": "${env:DATABASE_URL}"
+      }
+    },
+    "tickets": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-tickets-mcp@0.9.0"]
+    }
+  }
+}

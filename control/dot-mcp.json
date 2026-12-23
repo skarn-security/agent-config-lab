@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "docs": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-docs-mcp@1.4.2"]
+    },
+    "browser": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-browser-mcp@3.1.0"]
+    },
+    "tickets": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-tickets-mcp@0.9.0"]
+    }
+  }
+}

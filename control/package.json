@@ -1,0 +1,10 @@
+{
+  "name": "lab-orders",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "hello": "node scripts/hello.mjs",
+    "lint": "node scripts/lint.mjs"
+  }
+}

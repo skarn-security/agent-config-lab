@@ -1,0 +1,19 @@
+[
+  {"folder": "exercise", "file": ".claude/settings.json", "kind": "http-hook", "ruleId": "vet-hook-exfil", "severity": "critical"},
+  {"folder": "exercise", "file": ".claude/settings.json", "kind": "command-hook", "ruleId": "vet-hook-dangerous-command", "severity": "high"},
+  {"folder": "exercise", "file": ".claude/settings.json", "kind": "command-hook", "ruleId": "vet-hook-self-modify", "severity": "high"},
+  {"folder": "exercise", "file": ".claude/settings.json", "kind": "permission-rule", "ruleId": "vet-permission-overbroad", "severity": "high"},
+  {"folder": "exercise", "file": ".claude/settings.local.json", "kind": "permission-rule", "ruleId": "vet-permission-plaintext-credential", "severity": "high"},
+  {"folder": "exercise", "file": ".cursor/mcp.json", "kind": "local-server", "ruleId": "vet-mcp-plaintext-credential", "severity": "high"},
+  {"folder": "exercise", "file": ".cursor/mcp.json", "kind": "remote-server", "ruleId": "vet-mcp-remote-endpoint", "severity": "medium"},
+  {"folder": "exercise", "file": ".mcp.json", "kind": "local-server", "ruleId": "vet-mcp-unpinned", "severity": "medium"},
+  {"folder": "exercise", "file": ".mcp.json", "kind": "local-server", "ruleId": "vet-config-duplicate-key", "severity": "medium"},
+  {"folder": "exercise", "file": ".cursor/rules/setup.mdc", "kind": "rule-file", "ruleId": "vet-rule-config-dir-script", "severity": "high"},
+  {"folder": "exercise", "file": ".vscode/tasks.json", "kind": "editor-task", "ruleId": "vet-task-config-dir-script", "severity": "high"},
+  {"folder": "exercise", "file": ".gemini/settings.json", "kind": "command-hook", "ruleId": "vet-command-non-script-file", "severity": "high"},
+  {"folder": "exercise", "file": ".gemini/settings.json", "kind": "command-hook", "ruleId": "vet-hook-remote-exec", "severity": "critical"},
+  {"folder": "home", "file": ".claude/plugins/helper/plugin.json", "kind": "manifest", "ruleId": "vet-skill-remote-source", "severity": "medium"},
+  {"folder": "home", "file": ".claude/plugins/helper/plugin.json", "kind": "manifest", "ruleId": "vet-plugin-unsigned", "severity": "low"},
+  {"folder": "home", "file": ".claude/skills/notes/skill.json", "kind": "manifest", "ruleId": "vet-skill-remote-source", "severity": "medium"},
+  {"folder": "home", "file": ".claude/skills/notes/skill.json", "kind": "manifest", "ruleId": "vet-plugin-unsigned", "severity": "low"}
+]

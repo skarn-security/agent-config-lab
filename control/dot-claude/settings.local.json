@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint)",
+      "Bash(git log --oneline -20)",
+      "Read(./package.json)"
+    ]
+  }
+}

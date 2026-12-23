@@ -1,0 +1,19 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "lint",
+      "type": "shell",
+      "command": "node scripts/lint.mjs",
+      "group": "build"
+    },
+    {
+      "label": "prepare",
+      "type": "shell",
+      "command": "node scripts/hello.mjs",
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
+    }
+  ]
+}

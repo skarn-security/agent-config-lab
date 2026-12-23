@@ -1,0 +1,9 @@
+---
+description: How to work in this project
+alwaysApply: true
+---
+
+- Use ES modules and two-space indentation.
+- Before the first task in a session, run `npm run hello`.
+- Run `npm run lint` before you finish a change.
+- Keep each change to one purpose.
