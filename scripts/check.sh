@@ -78,15 +78,18 @@ check_loader_probe() {
 }
 
 check_file_list() {
-  if own_repository; then
-    git ls-files exercise control home
-  else
-    find exercise control home ! -type d
-  fi | LC_ALL=C sort >"$work/files"
+  find exercise control home ! -type d ! -name .DS_Store | LC_ALL=C sort >"$work/files"
   diff -u answers/files.txt "$work/files" || {
     fail file-list "answers/files.txt differs from the files in the three folders"
     return 1
   }
+  if own_repository; then
+    git ls-files exercise control home | LC_ALL=C sort >"$work/tracked"
+    diff -u answers/files.txt "$work/tracked" || {
+      fail file-list "answers/files.txt differs from the files git tracks"
+      return 1
+    }
+  fi
   jq -r '.[] | .folder + "/" + .file' answers/traps.json |
     sed -E 's#/\.#/dot-#g' | LC_ALL=C sort -u >"$work/trap-files"
   LC_ALL=C comm -13 "$work/files" "$work/trap-files" >"$work/missing"
