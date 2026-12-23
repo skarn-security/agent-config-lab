@@ -56,6 +56,7 @@ check_content() {
 
 check_loader_probe() {
   local folder count=0
+  find . -name .git -prune -o -type d -print >"$work/folders"
   while IFS= read -r folder; do
     (cd "$folder" && skarn_clean "$skarn_bin" vet --project-only --format json --fail-on-scan-error) \
       >"$work/probe.json" 2>"$work/probe.err" || {
@@ -68,7 +69,7 @@ check_loader_probe() {
       return 1
     }
     count=$((count + 1))
-  done < <(find . -name .git -prune -o -type d -print)
+  done <"$work/folders"
   [ "$count" -gt 1 ] || {
     fail loader-probe "no directory was probed"
     return 1
