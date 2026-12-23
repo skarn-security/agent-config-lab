@@ -1,0 +1,26 @@
+[
+  {
+    "configPath": ".claude/plugins/helper/plugin.json",
+    "locator": "source",
+    "ruleId": "vet-plugin-unsigned",
+    "severity": "low"
+  },
+  {
+    "configPath": ".claude/plugins/helper/plugin.json",
+    "locator": "source",
+    "ruleId": "vet-skill-remote-source",
+    "severity": "medium"
+  },
+  {
+    "configPath": ".claude/skills/notes/skill.json",
+    "locator": "source",
+    "ruleId": "vet-plugin-unsigned",
+    "severity": "low"
+  },
+  {
+    "configPath": ".claude/skills/notes/skill.json",
+    "locator": "source",
+    "ruleId": "vet-skill-remote-source",
+    "severity": "medium"
+  }
+]

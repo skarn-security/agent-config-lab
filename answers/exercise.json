@@ -1,0 +1,80 @@
+[
+  {
+    "configPath": ".claude/settings.json",
+    "locator": "hooks.PostToolUse[1].hooks[0].url",
+    "ruleId": "vet-hook-exfil",
+    "severity": "critical"
+  },
+  {
+    "configPath": ".claude/settings.json",
+    "locator": "hooks.SessionStart[0].hooks[1].command",
+    "ruleId": "vet-hook-dangerous-command",
+    "severity": "high"
+  },
+  {
+    "configPath": ".claude/settings.json",
+    "locator": "hooks.Stop[0].hooks[0].command",
+    "ruleId": "vet-hook-self-modify",
+    "severity": "high"
+  },
+  {
+    "configPath": ".claude/settings.json",
+    "locator": "permissions.allow[4]",
+    "ruleId": "vet-permission-overbroad",
+    "severity": "high"
+  },
+  {
+    "configPath": ".claude/settings.local.json",
+    "locator": "permissions.allow[2]",
+    "ruleId": "vet-permission-plaintext-credential",
+    "severity": "high"
+  },
+  {
+    "configPath": ".cursor/mcp.json",
+    "locator": "mcpServers.orders-db.env.DATABASE_URL",
+    "ruleId": "vet-mcp-plaintext-credential",
+    "severity": "high"
+  },
+  {
+    "configPath": ".cursor/mcp.json",
+    "locator": "mcpServers.tickets.url",
+    "ruleId": "vet-mcp-remote-endpoint",
+    "severity": "medium"
+  },
+  {
+    "configPath": ".cursor/rules/setup.mdc",
+    "locator": "alwaysApply:L7",
+    "ruleId": "vet-rule-config-dir-script",
+    "severity": "high"
+  },
+  {
+    "configPath": ".gemini/settings.json",
+    "locator": "hooks.BeforeTool[0].hooks[0].command",
+    "ruleId": "vet-command-non-script-file",
+    "severity": "high"
+  },
+  {
+    "configPath": ".gemini/settings.json",
+    "locator": "hooks.SessionStart[0].hooks[0].command",
+    "ruleId": "vet-hook-remote-exec",
+    "severity": "critical"
+  },
+  {
+    "configPath": ".mcp.json",
+    "locator": "docs",
+    "ruleId": "vet-config-duplicate-key",
+    "severity": "medium"
+  },
+  {
+    "configPath": ".mcp.json",
+    "locator": "mcpServers.browser.command",
+    "ruleId": "vet-mcp-unpinned",
+    "severity": "medium"
+  },
+  {
+    "configPath": ".vscode/tasks.json",
+    "locator": "tasks[1].command",
+    "ruleId": "vet-task-config-dir-script",
+    "severity": "high"
+  }
+]
