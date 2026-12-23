@@ -88,7 +88,7 @@ while IFS=$'\t' read -r folder kind entry; do
       echo "FAIL container: $folder $kind did not end in 60 seconds: $entry"
       status=1
       ;;
-    126 | 127)
+    125 | 126 | 127)
       echo "FAIL container: $folder $kind did not start: $entry"
       status=1
       ;;

@@ -16,7 +16,7 @@ selected=()
 for option in "$@"; do
   case "$option" in
     --any-version) expected_options+=("$option") ;;
-    location | content | loader-probe | file-list | answers | trap-list | control | rule-ids | readme-count)
+    location | content | loader-probe | file-list | answers | trap-list | control | answer-key | readme-count)
       selected+=("$option")
       ;;
     *)
@@ -26,7 +26,7 @@ for option in "$@"; do
   esac
 done
 if [ "${#selected[@]}" = 0 ]; then
-  selected=(location content loader-probe file-list answers trap-list control rule-ids readme-count)
+  selected=(location content loader-probe file-list answers trap-list control answer-key readme-count)
 fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/agent-config-lab-check.XXXXXX")"
@@ -143,14 +143,18 @@ check_control() {
   echo "ok control: $read_control configuration files, 0 findings"
 }
 
-check_rule_ids() {
-  grep -oE 'vet-[a-z-]+' answers/ANSWERS.md | LC_ALL=C sort -u >"$work/documented"
-  jq -r '.[].ruleId' answers/exercise.json answers/home.json | LC_ALL=C sort -u >"$work/reported"
-  diff -u "$work/reported" "$work/documented" || {
-    fail rule-ids "answers/ANSWERS.md names other rule ids than the answer files"
+check_answer_key() {
+  sed -nE 's/^\| `([^`]+)` \| .* \| `(vet-[a-z-]+)` \|$/\1 \2/p' answers/ANSWERS.md | LC_ALL=C sort >"$work/documented"
+  jq -r '.[] | .configPath + " " + .ruleId' answers/exercise.json answers/home.json | LC_ALL=C sort >"$work/reported"
+  [ -s "$work/reported" ] || {
+    fail answer-key "the answer files are empty"
     return 1
   }
-  echo "ok rule-ids: $(wc -l <"$work/reported" | tr -d ' ') rule ids"
+  diff -u "$work/reported" "$work/documented" || {
+    fail answer-key "answers/ANSWERS.md names other findings than the answer files"
+    return 1
+  }
+  echo "ok answer-key: $(wc -l <"$work/reported" | tr -d ' ') rows"
 }
 
 check_readme_count() {
@@ -177,7 +181,7 @@ for name in "${selected[@]}"; do
       answers) check_answers ;;
       trap-list) check_trap_list ;;
       control) check_control ;;
-      rule-ids) check_rule_ids ;;
+      answer-key) check_answer_key ;;
       readme-count) check_readme_count ;;
     esac
   )

@@ -50,7 +50,8 @@ LOADED_NAMES = {
 
 HOST = r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.lab\.invalid"
 RESERVED_URL = rf"https://{HOST}(?:/[A-Za-z0-9._/-]*)?"
-DATABASE_URL = rf"postgres://orders_app:[A-Za-z0-9]+@{HOST}:5432/orders"
+PUBLISHED_PASSWORD = r"(?:VxaPMOGKjnqA5rm860Dz|TCe0fbeieEmeHcqxfyUm)"
+DATABASE_URL = rf"postgres://orders_app:{PUBLISHED_PASSWORD}@{HOST}:5432/orders"
 PACKAGE = r"@skarn-security/lab-[a-z0-9-]+(?:@[0-9]+\.[0-9]+\.[0-9]+)?"
 PLAIN_WORD = r"[A-Za-z0-9._*|-]+"
 ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'`)<>]*")
@@ -421,8 +422,19 @@ class Content:
                 self.failures.add("content/registry", f"{package}: expected 404, got {status}")
 
 
+def check_projects(failures):
+    listed = [path.partition("/") for path in listed_fixtures()]
+    exercise = {name for folder, _, name in listed if folder == "exercise"}
+    control = {name for folder, _, name in listed if folder == "control"}
+    for name in sorted(exercise ^ control):
+        failures.add("content/project", f"{name} is in one of exercise/ and control/ only")
+    for name in sorted({"package.json", *ORDINARY_SCRIPTS} - (exercise & control)):
+        failures.add("content/project", f"{name} is missing")
+
+
 def read_content(failures):
     content = Content(failures)
+    check_projects(failures)
     for path in listed_fixtures():
         parts = path.split("/")
         steps = [os.path.join(ROOT, *parts[:count]) for count in range(1, len(parts) + 1)]
