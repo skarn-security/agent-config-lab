@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset CDPATH
 
 usage() {
   echo "usage: bash scripts/try.sh <exercise|control|home> [skarn vet options]" >&2
