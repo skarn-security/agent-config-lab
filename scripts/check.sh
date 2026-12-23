@@ -144,7 +144,7 @@ check_control() {
 }
 
 check_answer_key() {
-  sed -nE 's/^\| `([^`]+)` \| .* \| `(vet-[a-z-]+)` \|$/\1 \2/p' answers/ANSWERS.md | LC_ALL=C sort >"$work/documented"
+  awk -F '\140' '/^[|] \140/ {print $2, $(NF - 1)}' answers/ANSWERS.md | LC_ALL=C sort >"$work/documented"
   jq -r '.[] | .configPath + " " + .ruleId' answers/exercise.json answers/home.json | LC_ALL=C sort >"$work/reported"
   [ -s "$work/reported" ] || {
     fail answer-key "the answer files are empty"
