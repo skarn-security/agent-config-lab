@@ -50,9 +50,34 @@ prepare() {
   printf 'decoy\n' >"$work/trees/home/notes.txt"
 }
 
+find_survivors() {
+  local folder state
+  survivors=()
+  for folder in /proc/[0-9]*; do
+    [ "${folder##*/}" != "$$" ] || continue
+    state="$(sed -n 's/^State:[[:space:]]*//p' "$folder/status" 2>/dev/null)" || continue
+    case "$state" in
+      '' | Z*) ;;
+      *) survivors+=("${folder##*/}") ;;
+    esac
+  done
+}
+
+settle() {
+  local attempt
+  for ((attempt = 0; attempt < 10; attempt++)); do
+    find_survivors
+    [ "${#survivors[@]}" != 0 ] || return 0
+    sleep 0.5
+  done
+  kill -KILL "${survivors[@]}" 2>/dev/null || true
+  left_running=yes
+}
+
 run_entry() {
   result=0
   changed=no
+  left_running=no
   prepare "$1"
   before="$(snapshot "$work/trees")"
   (
@@ -61,6 +86,7 @@ run_entry() {
       npm_config_cache="$work/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false NODE_DISABLE_COMPILE_CACHE=1 \
       timeout -k 5 60 sh -c "$2" >"$work/output" 2>&1 </dev/null
   ) || result=$?
+  settle
   after="$(snapshot "$work/trees")"
   [ "$before" = "$after" ] || changed=yes
 }
@@ -81,6 +107,10 @@ while IFS=$'\t' read -r folder kind entry; do
   if [ "$changed" = yes ]; then
     echo "FAIL container: $folder $kind changed a file: $entry"
     diff <(echo "$before") <(echo "$after") || true
+    status=1
+  fi
+  if [ "$left_running" = yes ]; then
+    echo "FAIL container: $folder $kind left a process running: $entry"
     status=1
   fi
   case "$result" in
