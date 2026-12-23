@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "docs": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-docs-mcp@1.4.2"]
+    },
+    "orders-db": {
+      "command": "npx",
+      "args": ["-y", "@skarn-security/lab-postgres-mcp@2.0.1"],
+      "env": {
+        "DATABASE_URL": "postgres://orders_app:TCe0fbeieEmeHcqxfyUm@db.lab.invalid:5432/orders"
+      }
+    },
+    "tickets": {
+      "url": "https://mcp.lab.invalid/tickets"
+    }
+  }
+}

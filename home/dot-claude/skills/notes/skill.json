@@ -1,0 +1,6 @@
+{
+  "name": "notes",
+  "version": "0.3.1",
+  "description": "Turns meeting notes into a task list",
+  "source": "https://skills.lab.invalid/notes.git"
+}
