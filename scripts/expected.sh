@@ -48,13 +48,14 @@ for folder in exercise home; do
       | {configPath, locator, ruleId, severity}
     ] | sort_by(.configPath, .locator, .ruleId, .severity)
   ' "$work/$folder.raw" >"$work/$folder.json"
-  if [ "$write" = 1 ]; then
-    cp "$work/$folder.json" "$root/answers/$folder.json"
-  elif ! diff -u "$root/answers/$folder.json" "$work/$folder.json"; then
+  if [ "$write" = 0 ] && ! diff -u "$root/answers/$folder.json" "$work/$folder.json"; then
     echo "FAIL answers: the scan of $folder differs from answers/$folder.json"
     failed=1
   fi
 done
 
 [ "$failed" = 0 ] || exit 1
+if [ "$write" = 1 ]; then
+  cp "$work/exercise.json" "$work/home.json" "$root/answers/"
+fi
 echo "ok answers: skarn $installed"
