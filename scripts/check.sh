@@ -2,6 +2,12 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+skarn_bin="$(command -v skarn)" || {
+  echo "FAIL setup: skarn is not on PATH"
+  exit 1
+}
+skarn_bin="$(cd "$(dirname "$skarn_bin")" && pwd -P)/${skarn_bin##*/}"
+PATH="${skarn_bin%/*}:$PATH"
 cd "$root"
 
 expected_options=()
@@ -50,7 +56,7 @@ check_content() {
 check_loader_probe() {
   local folder count=0
   while IFS= read -r folder; do
-    (cd "$folder" && skarn_clean skarn vet --project-only --format json) \
+    (cd "$folder" && skarn_clean "$skarn_bin" vet --project-only --format json --fail-on-scan-error) \
       >"$work/probe.json" 2>"$work/probe.err" || {
       cat "$work/probe.err"
       fail loader-probe "the scan of $folder did not finish"

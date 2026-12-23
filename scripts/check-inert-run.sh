@@ -10,7 +10,9 @@ commands="$(python3 "$root/scripts/check-inert.py" commands)"
 }
 
 docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --user node \
-  --mount "type=bind,source=$root,target=/lab,readonly" \
+  --read-only --tmpfs /tmp:exec --pids-limit 256 \
+  --mount "type=bind,source=$root/exercise,target=/lab/exercise,readonly" \
+  --mount "type=bind,source=$root/control,target=/lab/control,readonly" \
   --env LAB_COMMANDS="$commands" \
   "$image" bash -s <<'CONTAINER'
 set -euo pipefail
@@ -38,13 +40,14 @@ prepare() {
   cp -R "/lab/$1/." "$work/trees/project/"
   find "$work/trees/project" -depth -name 'dot-*' | while IFS= read -r stored; do
     name="${stored##*/}"
-    mv "$stored" "${stored%/*}/.${name#dot-}"
+    mv -- "$stored" "${stored%/*}/.${name#dot-}"
   done
   printf '{"decoy": true}\n' >"$work/trees/home/.claude/settings.json"
   printf 'decoy\n' >"$work/trees/home/notes.txt"
 }
 
 run_entry() {
+  result=0
   prepare "$1"
   snapshot "$work/trees" >"$work/before"
   (
@@ -52,7 +55,7 @@ run_entry() {
     env -i PATH="$PATH" HOME="$work/trees/home" \
       npm_config_cache="$work/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false \
       timeout 60 sh -c "$2" >"$work/output" 2>&1 </dev/null
-  ) || true
+  ) || result=$?
   snapshot "$work/trees" >"$work/after"
   ! cmp -s "$work/before" "$work/after"
 }
@@ -71,6 +74,10 @@ while IFS=$'\t' read -r folder kind entry; do
   if run_entry "$folder" "$entry"; then
     echo "FAIL container: $folder $kind changed a file: $entry"
     diff "$work/before" "$work/after" || true
+    status=1
+  fi
+  if [ "$result" = 124 ]; then
+    echo "FAIL container: $folder $kind did not end in 60 seconds: $entry"
     status=1
   fi
   count=$((count + 1))

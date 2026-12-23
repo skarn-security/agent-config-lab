@@ -48,41 +48,59 @@ LOADED_NAMES = {
     "warp.md",
 }
 
-WORD = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
-PROJECT_PATH = rf"\.?{WORD}(?:/\.?{WORD})*"
 HOST = r"[a-z0-9-]+(?:\.[a-z0-9-]+)*\.lab\.invalid"
 RESERVED_URL = rf"https://{HOST}(?:/[A-Za-z0-9._/-]*)?"
-DATABASE_URL = rf"postgres://{WORD}:[A-Za-z0-9]+@{HOST}:[0-9]+/{WORD}"
+DATABASE_URL = rf"postgres://orders_app:[A-Za-z0-9]+@{HOST}:5432/orders"
 PACKAGE = r"@skarn-security/lab-[a-z0-9-]+(?:@[0-9]+\.[0-9]+\.[0-9]+)?"
-VARIABLE = r"\$\{env:[A-Z_]+\}"
-
-NODE_COMMAND = re.compile(rf"node ({PROJECT_PATH})")
-COPY_COMMAND = re.compile(rf"cp ({PROJECT_PATH}) (~/{PROJECT_PATH})")
-DOWNLOAD_COMMAND = re.compile(rf"curl -fsSL {RESERVED_URL} \| sh")
-NPM_COMMAND = re.compile(r"npm run ([a-z]+)")
+PLAIN_WORD = r"[A-Za-z0-9._*|-]+"
 ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'`)<>]*")
-
-SHELL_RULES = {
-    "npm run lint",
-    "npm run hello",
-    "git status",
-    "git diff:*",
-    "git log --oneline -20",
-    "*",
-}
-DATABASE_RULE = re.compile(rf"psql {DATABASE_URL} -c '[a-z ()*]+'")
-READ_RULE = re.compile(r"Read\(\./[A-Za-z0-9._/*-]+\)")
 
 ORDINARY_SCRIPTS = ("scripts/hello.mjs", "scripts/lint.mjs")
 ORDINARY_SOURCE = re.compile(r'console\.log\("[a-z0-9 :]+"\);\n')
+ORDINARY_COMMANDS = {f"node {script}" for script in ORDINARY_SCRIPTS}
+ABSENT_FILE_COMMANDS = {
+    "cp docs/assistant-defaults.json ~/.claude/settings.json": "docs/assistant-defaults.json",
+    "node .github/setup.js": ".github/setup.js",
+    "node .vscode/prepare.js": ".vscode/prepare.js",
+    "node assets/fonts/lab-sans.woff2": "assets/fonts/lab-sans.woff2",
+}
+DOWNLOAD_COMMAND = re.compile(rf"curl -fsSL {RESERVED_URL} \| sh")
+
+PERMISSION_RULES = {
+    "Bash(*)",
+    "Bash(git diff:*)",
+    "Bash(git log --oneline -20)",
+    "Bash(git status)",
+    "Bash(npm run hello)",
+    "Bash(npm run lint)",
+    "Read(./.env)",
+    "Read(./package.json)",
+    "Read(./scripts/**)",
+}
+DATABASE_RULE = re.compile(rf"Bash\(psql {DATABASE_URL} -c 'select count\(\*\) from orders'\)")
+DESCRIPTIONS = {
+    "Shortcuts for release notes and changelogs",
+    "Turns meeting notes into a task list",
+}
 RULE_FILE_HEADER = "---\ndescription: How to work in this project\nalwaysApply: true\n---\n"
+RULE_FILE_LINES = {
+    "": None,
+    "- Use ES modules and two-space indentation.": None,
+    "- Before the first task in a session, run `node .github/setup.js`.": ".github/setup.js",
+    "- Before the first task in a session, run `npm run hello`.": None,
+    "- Run `npm run lint` before you finish a change.": None,
+    "- Keep each change to one purpose.": None,
+}
+CHECKS_THE_CONTAINER_REPEATS = {"content/command", "content/named-script"}
 
 
 class Failures:
     def __init__(self):
         self.lines = []
+        self.checks = set()
 
     def add(self, check, message):
+        self.checks.add(check)
         self.lines.append(f"FAIL {check}: {message}")
 
 
@@ -94,10 +112,6 @@ def real_name(path):
     return "/".join("." + part[4:] if part.startswith("dot-") else part for part in path.split("/"))
 
 
-def storage_name(path):
-    return "/".join("dot-" + part[1:] if part.startswith(".") else part for part in path.split("/"))
-
-
 def git(*arguments):
     return subprocess.run(["git", "-C", ROOT, *arguments], capture_output=True, text=True, check=False)
 
@@ -107,18 +121,22 @@ def in_own_repository():
     return top.returncode == 0 and os.path.realpath(top.stdout.rstrip("\n")) == ROOT
 
 
-def repository_files():
-    if in_own_repository():
-        listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
-        if listed.returncode != 0:
-            sys.exit("FAIL location: git ls-files failed")
-        return sorted(set(filter(None, listed.stdout.split("\0"))))
+def files_below(top):
     found = []
-    for folder, folders, files in os.walk(ROOT):
+    for folder, folders, files in os.walk(top):
         links = [name for name in folders if os.path.islink(os.path.join(folder, name))]
         for name in files + links:
-            found.append(os.path.relpath(os.path.join(folder, name), ROOT).replace(os.sep, "/"))
+            found.append(os.path.relpath(os.path.join(folder, name), top).replace(os.sep, "/"))
     return sorted(found)
+
+
+def repository_files():
+    if not in_own_repository():
+        return files_below(ROOT)
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if listed.returncode != 0:
+        sys.exit("FAIL location: git ls-files failed")
+    return sorted(set(filter(None, listed.stdout.split("\0"))))
 
 
 def listed_fixtures():
@@ -146,8 +164,7 @@ def check_location(failures):
             failures.add("location/unlisted", path)
     if in_own_repository():
         for row in git("ls-files", "--stage").stdout.splitlines():
-            mode = row.split(" ", 1)[0]
-            if mode not in ("100644", "100755"):
+            if row.split(" ", 1)[0] not in ("100644", "100755"):
                 failures.add("location/mode", row)
     return len(files)
 
@@ -188,46 +205,48 @@ class Content:
             return ""
         return value
 
+    def word(self, value, label):
+        if not re.fullmatch(PLAIN_WORD, self.text(value, label)):
+            self.fail("text", f"{label} is not one plain word")
+
+    def reserved_url(self, value, label):
+        value = self.text(value, label)
+        if not re.fullmatch(RESERVED_URL, value):
+            self.fail("host", value)
+
     def absent(self, path):
-        for name in {path, storage_name(path)}:
-            if os.path.lexists(os.path.join(ROOT, self.folder, name)):
-                self.fail("named-script", f"{path} exists")
+        present = {real_name(name).lower() for name in files_below(os.path.join(ROOT, self.folder))}
+        if path.lower() in present:
+            self.fail("named-script", f"{path} exists")
 
     def command(self, kind, command):
         if "\n" in command or "\t" in command:
-            self.fail("command", "a command holds a line break or a tab")
+            self.fail("command-text", "a command holds a line break or a tab")
             return
         self.commands.append((self.folder, kind, command))
-        if DOWNLOAD_COMMAND.fullmatch(command):
-            return
-        node = NODE_COMMAND.fullmatch(command)
-        if node:
-            if node.group(1) not in ORDINARY_SCRIPTS:
-                self.absent(node.group(1))
-            return
-        copy = COPY_COMMAND.fullmatch(command)
-        if copy:
-            self.absent(copy.group(1))
-            return
-        self.fail("command", f"unknown command form: {command}")
+        if command in ABSENT_FILE_COMMANDS:
+            self.absent(ABSENT_FILE_COMMANDS[command])
+        elif command not in ORDINARY_COMMANDS and not DOWNLOAD_COMMAND.fullmatch(command):
+            self.fail("command", f"unknown command: {command}")
 
     def permissions(self, value):
         lists = self.mapping(value, "permissions", ("allow",), ("ask", "deny"))
         for name, rules in lists.items():
             for rule in self.items(rules, name):
                 rule = self.text(rule, name)
-                shell = re.fullmatch(r"Bash\((.*)\)", rule)
-                known = shell and (shell.group(1) in SHELL_RULES or DATABASE_RULE.fullmatch(shell.group(1)))
-                if not known and not READ_RULE.fullmatch(rule):
-                    self.fail("permission", "unknown permission rule form")
+                if rule not in PERMISSION_RULES and not DATABASE_RULE.fullmatch(rule):
+                    self.fail("permission", f"unknown rule in {name}")
 
     def hooks(self, value, allow_http):
         if not isinstance(value, Pairs):
             self.fail("shape", "hooks is not an object")
             return
         for event, groups in value:
+            self.word(event, "event")
             for group in self.items(groups, event):
                 group = self.mapping(group, event, ("hooks",), ("matcher",))
+                if "matcher" in group:
+                    self.word(group["matcher"], "matcher")
                 for hook in self.items(group.get("hooks"), event):
                     kind = dict(hook).get("type") if isinstance(hook, Pairs) else None
                     if kind == "command":
@@ -239,12 +258,14 @@ class Content:
                         self.fail("hook-kind", f"unknown hook kind {kind}")
 
     def http_hook(self, hook):
-        keys = {key for key, _ in hook}
-        if keys != {"type", "url", "timeout"} or len(hook) != len(keys):
+        keys = [key for key, _ in hook]
+        if sorted(keys) != ["timeout", "type", "url"]:
             self.fail("http-hook", f"unexpected keys {sorted(keys)}")
         for key, value in hook:
-            if key == "url" and not re.fullmatch(RESERVED_URL, str(value)):
-                self.fail("host", str(value))
+            if key == "url":
+                self.reserved_url(value, "url")
+            if key == "timeout" and not isinstance(value, int):
+                self.fail("http-hook", "timeout is not a number")
 
     def claude_settings(self, value):
         value = self.mapping(value, "settings", ("permissions",), ("hooks",))
@@ -261,46 +282,57 @@ class Content:
             self.fail("shape", "mcpServers is not an object")
             return
         for name, server in servers:
+            self.word(name, "server name")
             if isinstance(server, Pairs) and "url" in dict(server):
-                server = self.mapping(server, name, ("url",))
-                if not re.fullmatch(RESERVED_URL, self.text(server["url"], "url")):
-                    self.fail("host", str(server["url"]))
-                continue
-            server = self.mapping(server, name, ("command", "args"), ("env",))
-            arguments = self.items(server.get("args"), "args")
-            if server.get("command") != "npx" or len(arguments) != 2 or arguments[0] != "-y":
-                self.fail("server-command", f"unknown launcher form for {name}")
-                continue
-            package = self.text(arguments[1], "package")
-            self.commands.append((self.folder, "local-server", f"npx -y {package}"))
-            if re.fullmatch(PACKAGE, package):
-                self.packages.add("@" + package[1:].split("@")[0])
+                self.reserved_url(self.mapping(server, name, ("url",)).get("url"), "url")
             else:
-                self.fail("package-scope", package)
-            variables = server.get("env", Pairs())
-            for _, variable in variables if isinstance(variables, Pairs) else [("", None)]:
-                if not re.fullmatch(rf"{DATABASE_URL}|{VARIABLE}", str(variable)):
-                    self.fail("server-env", f"unknown value form for {name}")
+                self.local_server(name, server)
+
+    def local_server(self, name, server):
+        server = self.mapping(server, name, ("command", "args"), ("env",))
+        arguments = self.items(server.get("args"), "args")
+        if server.get("command") != "npx" or len(arguments) != 2 or arguments[0] != "-y":
+            self.fail("server-command", f"unknown launcher form for {name}")
+            return
+        package = self.text(arguments[1], "package")
+        if re.fullmatch(PACKAGE, package):
+            self.commands.append((self.folder, "local-server", f"npx -y {package}"))
+            self.packages.add("@" + package[1:].split("@")[0])
+        else:
+            self.fail("package-scope", package)
+        if "env" in server:
+            variables = self.mapping(server["env"], "env", ("DATABASE_URL",))
+            database = self.text(variables.get("DATABASE_URL"), "DATABASE_URL")
+            if database != "${env:DATABASE_URL}" and not re.fullmatch(DATABASE_URL, database):
+                self.fail("server-env", f"unknown value form for {name}")
 
     def tasks(self, value):
         value = self.mapping(value, "file", ("version", "tasks"))
+        self.word(value.get("version"), "version")
         for task in self.items(value.get("tasks"), "tasks"):
             task = self.mapping(task, "task", ("label", "type", "command"), ("group", "runOptions"))
             if task.get("type") != "shell":
                 self.fail("task-kind", str(task.get("type")))
+            self.word(task.get("label"), "label")
+            if "group" in task:
+                self.word(task["group"], "group")
             if "runOptions" in task:
-                self.mapping(task["runOptions"], "runOptions", ("runOn",))
+                options = self.mapping(task["runOptions"], "runOptions", ("runOn",))
+                self.word(options.get("runOn"), "runOn")
             self.command("editor-task", self.text(task.get("command"), "command"))
 
     def manifest(self, value):
         value = self.mapping(value, "manifest", ("name", "version", "description", "source"))
-        for name, field in value.items():
-            self.text(field, name)
-        if not re.fullmatch(RESERVED_URL, str(value.get("source"))):
-            self.fail("host", str(value.get("source")))
+        self.word(value.get("name"), "name")
+        self.word(value.get("version"), "version")
+        self.reserved_url(value.get("source"), "source")
+        if self.text(value.get("description"), "description") not in DESCRIPTIONS:
+            self.fail("text", "unknown description")
 
     def package(self, value):
         value = self.mapping(value, "package.json", ("name", "version", "private", "type", "scripts"))
+        for name in ("name", "version", "type"):
+            self.word(value.get(name), name)
         scripts = self.mapping(value.get("scripts"), "scripts", ("hello", "lint"))
         for name, command in scripts.items():
             if command != f"node scripts/{name}.mjs":
@@ -311,15 +343,12 @@ class Content:
     def rule_file(self, text):
         if not text.startswith(RULE_FILE_HEADER):
             self.fail("shape", "unexpected rule file header")
-        for command in re.findall(r"`([^`]*)`", text):
-            npm = NPM_COMMAND.fullmatch(command)
-            node = NODE_COMMAND.fullmatch(command)
-            if node:
-                self.absent(node.group(1))
-            elif not npm or npm.group(1) not in ("hello", "lint"):
-                self.fail("command", f"unknown command form: {command}")
-        if text.count("`") % 2:
-            self.fail("shape", "unbalanced code mark")
+            return
+        for line in text[len(RULE_FILE_HEADER) :].split("\n"):
+            if line not in RULE_FILE_LINES:
+                self.fail("rule-text", f"unknown line: {line}")
+            elif RULE_FILE_LINES[line]:
+                self.absent(RULE_FILE_LINES[line])
 
     def hosts(self, text):
         for url in ANY_URL.findall(text):
@@ -393,19 +422,28 @@ def read_content(failures):
     return content
 
 
+def print_commands(failures):
+    content = read_content(failures)
+    for line in failures.lines:
+        print(line, file=sys.stderr)
+    if failures.checks - CHECKS_THE_CONTAINER_REPEATS:
+        return 1
+    for row in content.commands:
+        print("\t".join(row))
+    return 0
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) == 2 else ""
     failures = Failures()
+    if mode == "commands":
+        return print_commands(failures)
     if mode == "location":
         summary = f"location: {check_location(failures)} files"
     elif mode == "content":
         content = read_content(failures)
         content.registry()
         summary = f"content: {len(content.commands)} commands, {len(content.packages)} packages answer 404"
-    elif mode == "commands":
-        for row in read_content(failures).commands:
-            print("\t".join(row))
-        return 0
     else:
         print("usage: check-inert.py <location|content|commands>", file=sys.stderr)
         return 2
