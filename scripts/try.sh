@@ -18,6 +18,7 @@ skarn_bin="$(command -v skarn)" || {
   echo "try.sh: skarn is not on PATH" >&2
   exit 127
 }
+skarn_bin="$(cd "$(dirname "$skarn_bin")" && pwd -P)/${skarn_bin##*/}"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 temp_parent="$(cd "${TMPDIR:-/tmp}" && pwd -P)"
